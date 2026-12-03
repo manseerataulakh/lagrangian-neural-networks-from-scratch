@@ -6,7 +6,7 @@ Part of my **Paper → Code** series: read a research paper closely, work throug
 >
 > **Original implementation (JAX):** https://github.com/MilesCranmer/lagrangian_nns
 
-This is an **independent PyTorch implementation** written from the paper. It is not a port or copy of the authors' JAX code. **The paper has not been reproduced here.** So far this repository only covers generating the physical data for the first experiment. No neural network has been built or trained yet.
+This is an **independent PyTorch implementation** written from the paper. It is not a port or copy of the authors' JAX code. **The paper has not been reproduced here.** So far this repository covers the first experiment, the simple pendulum: data generation, a Lagrangian network, a baseline network, and the code to train and compare them. No results from the new sections are published here yet.
 
 ---
 
@@ -18,12 +18,13 @@ This is an **independent PyTorch implementation** written from the paper. It is 
 | Multi-trajectory dataset + trajectory-wise train/test split | ✅ Completed |
 | Conversion to PyTorch tensors | ✅ Completed |
 | Visualisation of a single simulated trajectory | ✅ Completed |
-| Visualisation of the full training dataset (e.g. phase-space plot of all trajectories) | ⏳ Not yet done |
-| Lagrangian network and Euler–Lagrange layer (autograd, Hessians) | 🔜 Upcoming |
-| Training, evaluation, comparison with a baseline | 🔜 Upcoming |
+| Phase-space plot of the training trajectories | ✅ Implemented |
+| Lagrangian network and Euler–Lagrange layer (`torch.func`) | ✅ Implemented |
+| Training, test error, rollout energy drift, comparison with a baseline | ✅ Implemented |
+| Published results for the training and comparison sections (saved Colab outputs) | ⏳ Pending |
 | Double pendulum and the other systems from the paper | 🔜 Upcoming |
 
-**Current stage:** generating reliable physical data for the simple pendulum before building the neural architecture.
+**Current stage:** the simple pendulum experiment is implemented; its Colab results are pending.
 
 ---
 
@@ -69,7 +70,7 @@ $$
 
 RK4 has $O(\Delta t^4)$ global error. That keeps the training targets accurate without a very small step size. The explicit Euler method, by contrast, visibly gains energy on a pendulum. Re-running the notebook's code, the largest absolute energy drift per unit mass over the 100 trajectories was about $2.5\times10^{-7}$.
 
-### What the LNN will do (upcoming)
+### What the LNN does
 
 For a learned $\mathcal{L}_\theta(q,\dot q)$, expanding the Euler–Lagrange equation with the chain rule gives the accelerations:
 
@@ -77,7 +78,23 @@ $$
 \ddot q = \left(\nabla_{\dot q}\nabla_{\dot q}^{\top}\mathcal{L}\right)^{-1}\left[\nabla_q \mathcal{L} - \left(\nabla_{q}\nabla_{\dot q}^{\top}\mathcal{L}\right)\dot q\right]
 $$
 
-This needs gradients and **second-order derivatives** (Hessian blocks) of the network output with respect to its inputs. That will be done with PyTorch's `torch.autograd` / `torch.func`.
+This needs gradients and **second-order derivatives** (Hessian blocks) of the network output with respect to its inputs. The notebook computes them with `torch.func` (`grad`, `hessian`, `vmap`) and applies a pseudo-inverse to the velocity Hessian. The layer is first checked on the true pendulum Lagrangian.
+
+---
+
+## Experiment (simple pendulum)
+
+| Setting | Value |
+|---|---|
+| Models | LNN (outputs a scalar Lagrangian) and a baseline MLP (outputs $\ddot\theta$) |
+| Network | 2 hidden layers of 128 units, softplus |
+| Network inputs | $(\sin\theta, \cos\theta, \omega)$ |
+| Loss | Mean squared error on $\ddot\theta$ |
+| Optimiser | Adam, learning rate 3e-3 with cosine decay, gradient norm clipped to 1 |
+| Training | 4000 steps, batch size 256 |
+| Evaluation | MSE on the 20 test trajectories; 10 s RK4 rollout from each initial state, tracking true energy error |
+
+The $(\sin\theta, \cos\theta)$ inputs are my addition, not part of the paper's method. Both models use them, because $\theta$ is not wrapped in the data.
 
 ---
 
@@ -122,17 +139,17 @@ pip install -r requirements.txt
 jupyter notebook notebooks/01_pendulum_data_generation.ipynb
 ```
 
-Run the cells in order. The dataset cell depends on the random state set by the seed in the first cell. The committed outputs came from Google Colab (PyTorch 2.14.1+cpu, NumPy 2.4.6, CPU). The notebook also runs in Colab without changes.
+Run the cells in order. The dataset cell depends on the random state set by the seed in the first cell. The committed outputs, for the data-generation cells, came from Google Colab (PyTorch 2.14.1+cpu, NumPy 2.4.6, CPU). The later sections have no saved outputs yet. The notebook also runs in Colab without changes.
 
 ## Repository layout
 
 ```
-notebooks/01_pendulum_data_generation.ipynb   executed notebook, outputs kept
+notebooks/01_pendulum_data_generation.ipynb   data, models, training, evaluation
 figures/single_trajectory_theta0_1.png        figure extracted from the notebook output
 requirements.txt
 ```
 
-The simulation code lives only in the notebook for now. It will move into a module when the LNN code needs to import it.
+All code currently lives in the notebook.
 
 ## Citation
 
